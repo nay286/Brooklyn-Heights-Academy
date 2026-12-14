@@ -1,0 +1,382 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brooklyn Heights Academy | Faculty Portal</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f8;color:#182538;font-family:Arial,sans-serif}
+header{background:#10233e;color:white;padding:20px 26px;display:flex;align-items:center;gap:15px}
+.crest{border:2px solid #c9ad72;border-radius:12px;padding:12px;color:#e4cd96;font-size:22px;font-weight:bold}
+header h2{margin:0;font-family:Georgia,serif}
+header small{color:#cbd5e1}
+.layout{display:flex;min-height:90vh}
+nav{width:230px;background:#142b48;padding:18px 12px;color:white;flex-shrink:0}
+nav button{display:block;width:100%;text-align:left;background:none;color:white;padding:13px;margin:4px 0}
+nav button:hover,nav button.active{background:#246457}
+main{flex:1;padding:28px;min-width:0}
+button{border:0;border-radius:7px;padding:10px 15px;background:#176454;color:white;cursor:pointer;font-size:14px}
+button:hover{opacity:.85}
+input,select,textarea{border:1px solid #ccd4df;border-radius:6px;padding:10px;font:inherit;max-width:100%}
+textarea{width:100%;min-height:100px}
+.card{background:white;border:1px solid #e0e5ec;border-radius:12px;padding:20px;margin-bottom:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:15px}
+.stat{font-size:30px;font-weight:bold;color:#176454}
+.muted{color:#66758a;font-size:13px}
+table{border-collapse:collapse;width:100%;background:white}
+th,td{text-align:left;padding:12px;border-bottom:1px solid #e4e8ee}
+th{background:#edf1f6;font-size:13px}
+.scroll{overflow:auto}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+h1{font-size:27px}
+h3{margin-top:0}
+label{display:block;margin:10px 0}
+.danger{background:#a43d42}
+.secondary{background:#52647b}
+@media(max-width:700px){
+.layout{display:block}
+nav{width:100%;display:flex;overflow:auto}
+nav button{width:auto;white-space:nowrap}
+main{padding:14px}
+header h2{font-size:18px}
+}
+</style>
+</head>
+<body>
+<header>
+<div class="crest">BHA</div>
+<div>
+<h2>Brooklyn Heights Academy</h2>
+<small>Faculty Portal · Academic Year 2026–2027</small>
+</div>
+</header>
+<div class="layout">
+<nav id="nav"></nav>
+<main id="main"></main>
+</div>
+<script>
+const KEY="bha-faculty-v1";
+const namesB=[
+"Aaliyah Carter","Andre Williams","Brianna Lopez",
+"Caleb Johnson","Camila Torres","Damien Brooks",
+"Eliana Grant","Ethan Park","Gabriella Reyes",
+"Isaiah Morgan","Jada Wilson","James Holloway",
+"Kaliyah Bennett","Liam Carter","Maya Thompson",
+"Noah Rivera","Olivia Chen","Raj Patel",
+"Saniyah Bell","Terrence Hall","Valentina Cruz",
+"Wyatt Collins","Zariah King","Zion Matthews"
+];
+const sections=["9A","9B","9C","9D","9E"];
+const capacities=[24,24,25,27,26];
+const categories=["Do Now","Exit Ticket","Classwork",
+"Homework","Participation","Quiz","Test","Project"];
+const initial={
+students:{"9A":[],"9B":namesB.map((name,i)=>({
+id:"B"+(1001+i),name,notes:""
+})),"9C":[],"9D":[],"9E":[]},
+attendance:{},assignments:[],grades:{},
+announcements:[],notes:[],events:[]
+};
+let data;
+try{
+data=JSON.parse(localStorage.getItem(KEY))||initial;
+}catch(e){data=initial}
+let section="9B",page="Dashboard";
+const today=()=>new Date().toLocaleDateString("en-CA");
+let date=today();
+const main=document.getElementById("main");
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({
+"&":"&amp;","<":"&lt;",">":"&gt;",
+'"':"&quot;","'":"&#39;"
+}[c]));
+function save(){
+try{localStorage.setItem(KEY,JSON.stringify(data))}
+catch(e){alert("Saving failed. Please export a backup.")}
+}
+function go(p){page=p;render()}
+function choose(s){section=s;render()}
+function roster(){return data.students[section]||[]}
+function selector(){
+return `<div class="toolbar"><select onchange="choose(this.value)">
+${sections.map(s=>`<option ${s===section?"selected":""}>${s}</option>`).join("")}
+</select></div>`;
+}
+function render(){
+document.getElementById("nav").innerHTML=
+["Dashboard","Schedule","Attendance","Students",
+"Classroom","Gradebook","Teacher Notes","Calendar",
+"Settings & Backup"].map(p=>
+`<button class="${p===page?"active":""}" onclick="go('${p}')">${p}</button>`
+).join("");
+const views={
+"Dashboard":dashboard,"Schedule":schedule,
+"Attendance":attendance,"Students":students,
+"Classroom":classroom,"Gradebook":gradebook,
+"Teacher Notes":notes,"Calendar":calendar,
+"Settings & Backup":settings
+};
+main.innerHTML=views[page]();
+}
+function dashboard(){
+return `<h1>Welcome, Ms. Rivers</h1>
+<p class="muted">English Department · Grade 9 · Room 214</p>
+<div class="grid">
+${[["5","English classes"],["126","Planned enrollment"],
+[Object.values(data.students).flat().length,"Students registered"],
+[data.assignments.length,"Assignments"]].map(x=>
+`<div class="card"><div class="stat">${x[0]}</div>${x[1]}</div>`).join("")}
+</div>
+<h2>My Classes</h2>
+<div class="grid">${sections.map((s,i)=>`
+<div class="card"><h3>English ${s}</h3>
+<p>Room 214</p>
+<p>${data.students[s].length} / ${capacities[i]} students registered</p>
+<button onclick="section='${s}';go('Classroom')">Open classroom</button>
+</div>`).join("")}</div>
+<div class="card"><h3>Faculty Announcements</h3>
+<p>Welcome to Brooklyn Heights Academy. Have a wonderful academic year!</p>
+</div>`;
+}
+function schedule(){
+const rows=["English 9A","English 9B","Preparation Period",
+"English 9C","Lunch","English 9D","English 9E",
+"Professional Duties"];
+return `<h1>Daily Schedule</h1><div class="card scroll">
+<table><tr><th>Period</th><th>Class / Duty</th><th>Location</th></tr>
+${rows.map((r,i)=>`<tr><td>${i+1}</td><td>${r}</td>
+<td>${r.startsWith("English")?"Room 214":"—"}</td></tr>`).join("")}
+</table></div>`;
+}
+function attendance(){
+const key=section+"_"+date;
+const records=data.attendance[key]||{};
+return `<h1>Attendance</h1>${selector()}
+<div class="toolbar">
+<input type="date" value="${esc(date)}"
+onchange="date=this.value;render()">
+<button onclick="markAll()">Mark all present</button>
+</div><div class="card scroll">
+<table><tr><th>Student</th><th>Status</th><th>Notes</th></tr>
+${roster().map(s=>{
+const r=records[s.id]||{};
+return `<tr><td>${esc(s.name)}</td><td>
+<select onchange="mark('${s.id}','status',this.value)">
+${["Not marked","Present","Absent","Late","Excused","Early dismissal"]
+.map(v=>`<option ${v===(r.status||"Not marked")?"selected":""}>${v}</option>`).join("")}
+</select></td><td><input value="${esc(r.note)}"
+onchange="mark('${s.id}','note',this.value)"></td></tr>`;
+}).join("")}</table>
+${roster().length?"":"<p>No students registered yet.</p>"}
+</div><p class="muted">Changes save automatically. Select a previous date to review attendance history.</p>`;
+}
+function mark(id,field,value){
+const k=section+"_"+date;
+data.attendance[k]??={};
+data.attendance[k][id]??={};
+data.attendance[k][id][field]=value;save();
+}
+function markAll(){
+roster().forEach(s=>mark(s.id,"status","Present"));render();
+}
+function students(){
+return `<h1>Student Information</h1>${selector()}
+<div class="card">
+<h3>Add students</h3>
+<textarea id="newNames" placeholder="Enter one full name per line"></textarea>
+<button onclick="addStudents()">Add to roster</button>
+</div><div class="card scroll"><table>
+<tr><th>Student ID</th><th>Name</th><th>Profile</th></tr>
+${roster().map(s=>`<tr><td>${esc(s.id)}</td>
+<td>${esc(s.name)}</td>
+<td><button onclick="profile('${s.id}')">View profile</button></td></tr>`).join("")}
+</table></div>`;
+}
+function addStudents(){
+const names=document.getElementById("newNames").value.split("\n")
+.map(n=>n.trim()).filter(Boolean);
+names.forEach(name=>data.students[section].push({
+id:crypto.randomUUID(),name,notes:""
+}));
+save();render();
+}
+function profile(id){
+const s=roster().find(x=>x.id===id);
+main.innerHTML=`<button class="secondary" onclick="go('Students')">Back to roster</button>
+<h1>${esc(s.name)}</h1>
+<div class="card"><h3>Student Profile</h3>
+<p>Student ID: ${esc(s.id)}</p>
+<p>English ${section} · Grade 9</p>
+<p class="muted">Portrait not uploaded</p>
+<label>Guardian contact</label>
+<input id="guardian" value="${esc(s.guardian)}" placeholder="Fictional contact only">
+<label>Strengths and areas for improvement</label>
+<textarea id="profileNotes">${esc(s.notes)}</textarea>
+<button onclick="saveProfile('${id}')">Save profile</button>
+</div><div class="card"><h3>Attendance History</h3>
+${Object.entries(data.attendance).filter(([k,v])=>v[id])
+.map(([k,v])=>`<p>${esc(k)} — ${esc(v[id].status)} ${esc(v[id].note)}</p>`).join("")||"No records yet."}
+</div>`;
+}
+function saveProfile(id){
+const s=roster().find(x=>x.id===id);
+s.notes=document.getElementById("profileNotes").value;
+s.guardian=document.getElementById("guardian").value;
+save();alert("Profile saved.");
+}
+function classroom(){
+return `<h1>English ${section}</h1>${selector()}
+<div class="card" style="background:#176454;color:white">
+<h2>English ${section} · Ms. Rivers</h2>
+<p>Room 214 · Brooklyn Heights Academy</p>
+${section==="9B"?"Class code: eng9b7K":""}
+</div>
+<div class="toolbar">
+<button onclick="go('Students')">People</button>
+<button onclick="go('Gradebook')">Grades</button>
+</div>
+<div class="card"><h3>Stream · New Announcement</h3>
+<textarea id="announcement" placeholder="Share something with your class"></textarea>
+<button onclick="postAnnouncement()">Post announcement</button>
+</div>
+${data.announcements.filter(a=>a.section===section).map(a=>
+`<div class="card"><strong>Ms. Rivers</strong>
+<p class="muted">${esc(a.date)}</p><p>${esc(a.text)}</p></div>`).reverse().join("")}
+<div class="card"><h3>Classwork · Create Assignment</h3>
+<label>Title</label><input id="assignmentTitle">
+<label>Category</label><select id="category">
+${categories.map(c=>`<option>${c}</option>`).join("")}</select>
+<label>Instructions</label><textarea id="instructions"></textarea>
+<label>Due date</label><input id="due" type="date">
+<label>Maximum points</label><input id="points" type="number" min="1" value="100">
+<p><button onclick="addAssignment()">Create assignment</button></p>
+</div>
+${data.assignments.filter(a=>a.section===section).map(a=>
+`<div class="card"><h3>${esc(a.title)}</h3>
+<p class="muted">${esc(a.category)} · ${a.points} points · Due ${esc(a.due||"Not set")}</p>
+<p>${esc(a.instructions)}</p>
+<button onclick="go('Gradebook')">Enter grades</button></div>`).join("")}`;
+}
+function postAnnouncement(){
+const text=document.getElementById("announcement").value.trim();
+if(!text)return;
+data.announcements.push({section,text,date:new Date().toLocaleString()});
+save();render();
+}
+function addAssignment(){
+const val=id=>document.getElementById(id).value;
+const title=val("assignmentTitle").trim(),points=Number(val("points"));
+if(!title||!Number.isFinite(points)||points<=0){
+alert("Enter a title and valid maximum points.");return;
+}
+data.assignments.push({id:crypto.randomUUID(),section,title,
+category:val("category"),instructions:val("instructions"),
+due:val("due"),points});
+save();render();
+}
+function gradebook(){
+const assignments=data.assignments.filter(a=>a.section===section);
+return `<h1>Gradebook</h1>${selector()}
+<p class="muted">Enter points earned, M for missing, or E for excused. Current averages use total graded points.</p>
+<div class="card scroll"><table><tr><th>Student</th>
+${assignments.map(a=>`<th>${esc(a.title)}<br>${a.points} pts</th>`).join("")}
+<th>Average</th></tr>
+${roster().map(s=>{
+let earned=0,possible=0;
+assignments.forEach(a=>{
+const g=data.grades[s.id+"_"+a.id];
+if(g==="M"){possible+=a.points}
+else if(g!==undefined&&g!==""&&g!=="E"){
+earned+=Number(g);possible+=a.points}
+});
+return `<tr><td>${esc(s.name)}</td>
+${assignments.map(a=>`<td><input style="width:85px"
+value="${esc(data.grades[s.id+"_"+a.id])}"
+onchange="grade('${s.id}','${a.id}',this.value)"></td>`).join("")}
+<td>${possible?(earned/possible*100).toFixed(1)+"%":"—"}</td></tr>`;
+}).join("")}</table></div>
+${assignments.length?"":"<button onclick=\"go('Classroom')\">Create an assignment</button>"}`;
+}
+function grade(s,a,v){
+v=v.trim().toUpperCase();
+const max=data.assignments.find(x=>x.id===a).points;
+if(v!==""&&v!=="M"&&v!=="E"&&
+(!Number.isFinite(Number(v))||Number(v)<0||Number(v)>max)){
+alert("Enter valid points, M, or E.");render();return;
+}
+data.grades[s+"_"+a]=v;save();render();
+}
+function notes(){
+return `<h1>Teacher Notes & Lesson Planner</h1>
+<div class="card">
+<label>Title</label><input id="noteTitle">
+<label>Notes</label><textarea id="noteText"></textarea>
+<button onclick="addNote()">Save note</button></div>
+${data.notes.map(n=>`<div class="card">
+<h3>${esc(n.title)}</h3><p class="muted">${esc(n.date)}</p>
+<p style="white-space:pre-wrap">${esc(n.text)}</p></div>`).reverse().join("")}`;
+}
+function addNote(){
+const title=document.getElementById("noteTitle").value.trim();
+const text=document.getElementById("noteText").value.trim();
+if(!title||!text)return;
+data.notes.push({title,text,date:today()});save();render();
+}
+function calendar(){
+return `<h1>School Calendar</h1>
+<div class="card"><h3>Add Event</h3>
+<label>Event name</label><input id="eventTitle">
+<label>Date</label><input id="eventDate" type="date">
+<p><button onclick="addEvent()">Save event</button></p></div>
+<div class="card"><h3>Events & Assignment Deadlines</h3>
+${[...data.events,...data.assignments.filter(a=>a.due)
+.map(a=>({title:a.section+" — "+a.title,date:a.due}))]
+.sort((a,b)=>a.date.localeCompare(b.date))
+.map(e=>`<p><strong>${esc(e.date)}</strong> — ${esc(e.title)}</p>`).join("")||"No events yet."}
+</div>`;
+}
+function addEvent(){
+const title=document.getElementById("eventTitle").value.trim();
+const date=document.getElementById("eventDate").value;
+if(!title||!date)return;
+data.events.push({title,date});save();render();
+}
+function settings(){
+return `<h1>Settings & Backup</h1>
+<div class="card"><h3>Faculty Account</h3>
+<p>Ms. Rivers · English Department</p>
+<p>Fictional school simulation. This website does not have secure authentication or cloud storage.</p>
+</div><div class="card"><h3>Backup your records</h3>
+<p>Records are saved in this browser. Export regularly to avoid losing your work.</p>
+<button onclick="backup()">Download backup</button>
+<h3 style="margin-top:24px">Restore backup</h3>
+<input type="file" accept=".json" onchange="restore(this.files[0])">
+<p class="muted">Restoring a backup replaces the current browser records.</p>
+</div>`;
+}
+function backup(){
+const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+const url=URL.createObjectURL(blob);
+const a=document.createElement("a");
+a.href=url;a.download="BHA-backup-"+today()+".json";
+a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+async function restore(file){
+if(!file)return;
+try{
+const restored=JSON.parse(await file.text());
+if(!restored.students||!restored.attendance||
+!Array.isArray(restored.assignments)||!restored.grades||
+!Array.isArray(restored.announcements)||
+!Array.isArray(restored.notes)||!Array.isArray(restored.events)||
+!sections.every(s=>Array.isArray(restored.students[s])))
+throw Error("Invalid backup");
+if(!confirm("Replace current records with this backup?"))return;
+data=restored;save();render();
+}catch(e){alert("Unable to restore this backup.")}
+}
+render();
+</script>
+</body>
+</html>
