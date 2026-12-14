@@ -378,5 +378,414 @@ data=restored;save();render();
 }
 render();
 </script>
+  
+<script>
+/* BHA Student Submission System */
+data.submissions ??= {};
+
+const originalRender = render;
+
+render = function(){
+  data.submissions ??= {};
+  if(page !== "Submissions"){
+    originalRender();
+  } else {
+    main.innerHTML = submissionPage();
+  }
+
+  const nav = document.getElementById("nav");
+  if(!document.getElementById("submissionNav")){
+    const button = document.createElement("button");
+    button.id = "submissionNav";
+    button.textContent = "Student Submissions";
+    button.onclick = () => go("Submissions");
+    nav.appendChild(button);
+  }
+
+  document.getElementById("submissionNav").className =
+    page === "Submissions" ? "active" : "";
+
+  if(page === "Submissions"){
+    Array.from(nav.querySelectorAll("button")).forEach(b=>{
+      if(b.id !== "submissionNav") b.classList.remove("active");
+    });
+  }
+};
+
+let selectedAssignment = "";
+let submissionFilter = "All";
+
+function submissionKey(studentId, assignmentId){
+  return studentId + "_" + assignmentId;
+}
+
+function submissionStatus(student, assignment){
+  const key = submissionKey(student.id, assignment.id);
+  const work = data.submissions[key];
+
+  if(work){
+    if(work.returned) return "Returned";
+    if(assignment.due &&
+       work.submittedAt.slice(0,10) > assignment.due)
+      return "Late";
+    return "Turned in";
+  }
+
+  if(assignment.due && today() > assignment.due)
+    return "Missing";
+
+  return "Assigned";
+}
+
+function submissionPage(){
+  const assignments = data.assignments.filter(
+    a => a.section === section
+  );
+
+  if(!assignments.some(a=>a.id===selectedAssignment)){
+    selectedAssignment = assignments[0]?.id || "";
+  }
+
+  const assignment = assignments.find(
+    a=>a.id===selectedAssignment
+  );
+
+  let html = `
+    <h1>Student Submissions</h1>
+    <p class="muted">Brooklyn Heights Academy |
+    Ms. Rivers | English Department</p>
+    ${selector()}
+  `;
+
+  if(!assignment){
+    return html + `
+      <div class="card">
+      <h3>No assignments yet</h3>
+      <p>Create an assignment in your classroom first.
+      Student work will appear here.</p>
+      <button onclick="go('Classroom')">
+      Create assignment</button>
+      </div>`;
+  }
+
+  const counts = {
+    "Turned in":0,"Late":0,"Missing":0,
+    "Assigned":0,"Returned":0
+  };
+
+  roster().forEach(s=>{
+    counts[submissionStatus(s,assignment)]++;
+  });
+
+  html += `
+    <div class="card">
+      <label>Select assignment</label>
+      <select onchange="selectedAssignment=this.value;render()">
+      ${assignments.map(a=>`
+        <option value="${esc(a.id)}"
+        ${a.id===selectedAssignment?"selected":""}>
+        ${esc(a.title)}</option>
+      `).join("")}
+      </select>
+      <p>${esc(assignment.category)} |
+      ${assignment.points} points |
+      Due: ${esc(assignment.due||"Not set")}</p>
+      <p>${esc(assignment.instructions)}</p>
+    </div>
+
+    <div class="grid">
+      ${Object.entries(counts).map(([label,count])=>`
+      <div class="card">
+        <div class="stat">${count}</div>
+        ${label}
+      </div>`).join("")}
+    </div>
+
+    <div class="toolbar">
+      <select onchange="submissionFilter=this.value;render()">
+      ${["All","Turned in","Late","Missing","Assigned","Returned"]
+      .map(f=>`<option ${f===submissionFilter?"selected":""}>
+      ${f}</option>`).join("")}
+      </select>
+      <button onclick="showImport()">Import student work</button>
+    </div>
+
+    <div class="card scroll">
+      <table>
+      <tr>
+        <th>Student</th>
+        <th>Status</th>
+        <th>Submitted</th>
+        <th>Grade</th>
+        <th>Action</th>
+      </tr>
+
+      ${roster().filter(s=>
+        submissionFilter==="All" ||
+        submissionStatus(s,assignment)===submissionFilter
+      ).map(s=>{
+        const key=submissionKey(s.id,assignment.id);
+        const work=data.submissions[key];
+        return `
+          <tr>
+            <td>${esc(s.name)}</td>
+            <td>${submissionStatus(s,assignment)}</td>
+            <td>${work?esc(new Date(
+              work.submittedAt
+            ).toLocaleString()):"—"}</td>
+            <td>${esc(data.grades[key]??"—")}</td>
+            <td>
+              <button onclick="openSubmission('${s.id}')">
+              ${work?"Review work":"View student"}
+              </button>
+            </td>
+          </tr>`;
+      }).join("")}
+      </table>
+    </div>
+
+    <p class="muted">
+      All submissions are fictional and saved locally
+      in your browser.
+    </p>`;
+
+  return html;
+}
+
+function showImport(){
+  const assignment=data.assignments.find(
+    a=>a.id===selectedAssignment
+  );
+
+  main.innerHTML=`
+    <button class="secondary" onclick="render()">
+    Back to submissions</button>
+
+    <h1>Import Student Work</h1>
+
+    <div class="card">
+      <h3>English ${section}</h3>
+      <p>Assignment: ${esc(assignment.title)}</p>
+
+      <p>Paste the student submission data provided
+      by your classroom simulation assistant.</p>
+
+      <textarea id="submissionImport"
+      style="min-height:280px"
+      placeholder="Paste submission JSON here"></textarea>
+
+      <p><button onclick="importWork()">
+      Import submissions</button></p>
+
+      <p class="muted">
+      Existing student work will not be overwritten.
+      Students without imported work remain assigned
+      or missing.
+      </p>
+    </div>`;
+}
+
+function importWork(){
+  try{
+    const incoming=JSON.parse(
+      document.getElementById("submissionImport").value
+    );
+
+    if(!Array.isArray(incoming))
+      throw Error("Expected a list of submissions.");
+
+    const prepared=[];
+    const seen=new Set();
+    let skipped=0;
+
+    for(const item of incoming){
+      if(!item || typeof item.name!=="string" ||
+         typeof item.work!=="string" ||
+         !item.work.trim()){
+        throw Error("Each submission needs a name and work.");
+      }
+
+      const matches=roster().filter(s=>
+        s.name.trim().toLowerCase()===
+        item.name.trim().toLowerCase()
+      );
+
+      if(matches.length!==1)
+        throw Error("Student name not found or ambiguous: "+item.name);
+
+      const student=matches[0];
+      const key=submissionKey(student.id,selectedAssignment);
+
+      if(seen.has(key))
+        throw Error("Duplicate submission: "+item.name);
+
+      seen.add(key);
+
+      if(data.submissions[key]){
+        skipped++;
+        continue;
+      }
+
+      const timestamp=item.submittedAt?
+        new Date(item.submittedAt):new Date();
+
+      if(Number.isNaN(timestamp.getTime()))
+        throw Error("Invalid submission date: "+item.name);
+
+      prepared.push({
+        key,
+        record:{
+          studentId:student.id,
+          assignmentId:selectedAssignment,
+          work:item.work,
+          submittedAt:timestamp.toISOString(),
+          feedback:"",
+          returned:false
+        }
+      });
+    }
+
+    if(!confirm(
+      "Import "+prepared.length+
+      " submissions? Existing work skipped: "+skipped
+    )) return;
+
+    prepared.forEach(item=>{
+      data.submissions[item.key]=item.record;
+    });
+
+    save();
+    alert(prepared.length+" submissions imported.");
+    render();
+
+  }catch(e){
+    alert("Import failed: "+e.message);
+  }
+}
+
+function openSubmission(studentId){
+  const student=roster().find(s=>s.id===studentId);
+  const assignment=data.assignments.find(
+    a=>a.id===selectedAssignment
+  );
+
+  const key=submissionKey(studentId,assignment.id);
+  const work=data.submissions[key];
+
+  main.innerHTML=`
+    <button class="secondary" onclick="render()">
+    Back to submissions</button>
+
+    <h1>${esc(student.name)}</h1>
+    <p class="muted">
+    English ${section} | ${esc(assignment.title)}</p>
+
+    <div class="card">
+      <h3>Assignment Status</h3>
+      <p>${submissionStatus(student,assignment)}</p>
+      <p>Maximum points: ${assignment.points}</p>
+      <p>Submitted: ${work?esc(new Date(
+        work.submittedAt
+      ).toLocaleString()):"Not submitted"}</p>
+    </div>
+
+    <div class="card">
+      <h3>Student Work</h3>
+      ${work?`
+        <div style="white-space:pre-wrap;line-height:1.8;
+        padding:20px;background:#f8f9fb;border-radius:8px">
+        ${esc(work.work)}</div>
+      `:`<p>No submission received.</p>`}
+    </div>
+
+    <div class="card">
+      <h3>Teacher Grading</h3>
+
+      <label>Grade out of ${assignment.points}</label>
+      <input id="submissionGrade"
+      value="${esc(data.grades[key]??"")}"
+      placeholder="Points, M or E">
+
+      <label>Private teacher feedback</label>
+      <textarea id="submissionFeedback"
+      placeholder="Write feedback for this student"
+      >${esc(work?.feedback??"")}</textarea>
+
+      <div class="toolbar">
+        <button onclick="saveSubmissionGrade(
+          '${studentId}',false)">
+          Save grade
+        </button>
+
+        ${work?`
+          <button onclick="saveSubmissionGrade(
+          '${studentId}',true)">
+          Return graded work
+          </button>
+        `:""}
+      </div>
+
+      <p class="muted">
+      Returning work is simulated. No real message
+      is sent to anyone.
+      </p>
+    </div>`;
+}
+
+function saveSubmissionGrade(studentId,returnWork){
+  const assignment=data.assignments.find(
+    a=>a.id===selectedAssignment
+  );
+
+  const key=submissionKey(studentId,assignment.id);
+  const value=document.getElementById(
+    "submissionGrade"
+  ).value.trim().toUpperCase();
+
+  if(value!=="" && value!=="M" && value!=="E" &&
+    (!Number.isFinite(Number(value)) ||
+    Number(value)<0 ||
+    Number(value)>assignment.points)){
+    alert("Please enter valid points, M or E.");
+    return;
+  }
+
+  if(returnWork && value===""){
+    alert("Enter a grade before returning work.");
+    return;
+  }
+
+  data.grades[key]=value;
+
+  if(data.submissions[key]){
+    data.submissions[key].feedback=
+      document.getElementById("submissionFeedback").value;
+
+    if(returnWork){
+      data.submissions[key].returned=true;
+      data.submissions[key].returnedAt=
+        new Date().toISOString();
+    }
+  } else if(document.getElementById(
+    "submissionFeedback"
+  ).value.trim()){
+    alert("Grade saved. Feedback requires a submission.");
+    save();
+    openSubmission(studentId);
+    return;
+  }
+
+  save();
+
+  alert(returnWork?
+    "Graded work returned successfully.":
+    "Grade and available feedback saved.");
+
+  openSubmission(studentId);
+}
+
+render();
+</script>
+
 </body>
 </html>
